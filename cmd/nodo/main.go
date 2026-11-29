@@ -19,7 +19,7 @@ func getenv(k, def string) string {
 }
 
 func main() {
-	host, _ := os.Hostname() // en Docker, el id del contenedor: único por réplica
+	host, _ := os.Hostname()
 	coord := flag.String("coord", getenv("COORD_ADDR", "localhost:9000"), "dirección host:puerto del coordinador")
 	id := flag.String("id", getenv("NODE_ID", host), "identificador único del nodo")
 	workers := flag.Int("workers", 0, "goroutines para cargar y entrenar (0 = núcleos disponibles)")

@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// La clase depende de dos características con ruido; un bosque debe
-// superar claramente al azar (1/3).
 func syntheticDataset(n int, seed uint64) *Dataset {
 	r := rand.New(rand.NewPCG(seed, 1))
 	d := &Dataset{NFeatures: 3, NClasses: 3}
@@ -62,8 +60,6 @@ func TestForestLearns(t *testing.T) {
 	}
 }
 
-// Dos bosques entrenados en shards distintos y fusionados deben votar igual
-// de bien que uno entrenado con todos los datos.
 func TestMergedShards(t *testing.T) {
 	full := syntheticDataset(20000, 3)
 	half := func(lo, hi int) *Dataset {

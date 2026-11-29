@@ -1,6 +1,3 @@
-// Package coordinator implementa el centro de la topología en estrella: acepta
-// las conexiones TCP de los nodos, reparte el entrenamiento y reúne las
-// predicciones parciales. No sabe nada de HTTP; el API lo usa como biblioteca.
 package coordinator
 
 import (
@@ -21,15 +18,14 @@ import (
 
 const (
 	pingEvery = 2 * time.Second
-	// Un nodo que no envía nada (ni Pong) en este tiempo se considera caído.
+
 	nodeTimeout = 10 * time.Second
-	// Plazo por defecto de una predicción si el llamador no puso uno.
+
 	DefaultPredictTimeout = 80 * time.Millisecond
 )
 
 var ErrNoNodes = errors.New("no hay nodos conectados")
 
-// Hub es el coordinador. Es seguro para uso concurrente.
 type Hub struct {
 	ln      net.Listener
 	mu      sync.RWMutex
@@ -37,7 +33,6 @@ type Hub struct {
 	nextReq atomic.Uint64
 }
 
-// Listen abre el puerto TCP donde los nodos se registran.
 func Listen(addr string) (*Hub, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -73,7 +68,6 @@ func (h *Hub) acceptLoop() {
 	}
 }
 
-// handshake espera el mensaje Register y, si es válido, da de alta al nodo.
 func (h *Hub) handshake(c net.Conn) {
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	dec := gob.NewDecoder(c)
@@ -97,7 +91,7 @@ func (h *Hub) handshake(c net.Conn) {
 	old := h.nodes[n.id]
 	h.nodes[n.id] = n
 	h.mu.Unlock()
-	if old != nil { // el mismo nodo se reconectó: cerrar la sesión anterior
+	if old != nil {
 		old.close()
 	}
 	log.Printf("[coord] nodo %s conectado desde %s (%d núcleos). Nodos activos: %d", n.id, n.addr, n.cores, h.NodeCount())
@@ -108,7 +102,7 @@ func (h *Hub) handshake(c net.Conn) {
 
 func (h *Hub) remove(n *nodeConn) {
 	h.mu.Lock()
-	if h.nodes[n.id] == n { // no borrar una sesión más nueva del mismo nodo
+	if h.nodes[n.id] == n {
 		delete(h.nodes, n.id)
 	}
 	h.mu.Unlock()
@@ -132,7 +126,6 @@ func (h *Hub) NodeCount() int {
 	return len(h.nodes)
 }
 
-// WaitForNodes bloquea hasta que haya al menos n nodos conectados.
 func (h *Hub) WaitForNodes(ctx context.Context, n int) error {
 	t := time.NewTicker(100 * time.Millisecond)
 	defer t.Stop()
@@ -148,15 +141,12 @@ func (h *Hub) WaitForNodes(ctx context.Context, n int) error {
 	}
 }
 
-// ---------------------------------------------------------------- Entrenar
-
 type TrainConfig struct {
-	Params       rf.Params // NumTrees es el total de árboles del bosque completo
-	DataPath     string    // ruta del CSV dentro del nodo
+	Params       rf.Params
+	DataPath     string
 	TestFraction float64
 }
 
-// NodeTrain es el resultado del entrenamiento en un nodo.
 type NodeTrain struct {
 	NodeID string
 	Shard  int
@@ -166,17 +156,13 @@ type NodeTrain struct {
 	Err    error
 }
 
-// Train reparte NumTrees entre los nodos conectados y espera a que todos
-// terminen (fork-join). Cada nodo recibe un shard distinto de los datos y una
-// semilla distinta. Si un nodo falla, se devuelve su error pero los demás
-// siguen siendo válidos.
 func (h *Hub) Train(ctx context.Context, cfg TrainConfig) ([]NodeTrain, error) {
 	nodes := h.snapshot()
 	if len(nodes) == 0 {
 		return nil, ErrNoNodes
 	}
 	if cfg.Params.NumTrees <= 0 {
-		cfg.Params.NumTrees = 30
+		cfg.Params.NumTrees = 120
 	}
 	if cfg.Params.Seed == 0 {
 		cfg.Params.Seed = 42
@@ -184,7 +170,7 @@ func (h *Hub) Train(ctx context.Context, cfg TrainConfig) ([]NodeTrain, error) {
 	n := len(nodes)
 	base, extra := cfg.Params.NumTrees/n, cfg.Params.NumTrees%n
 
-	out := make([]NodeTrain, n) // cada goroutine escribe solo en su posición
+	out := make([]NodeTrain, n)
 	var wg sync.WaitGroup
 	for i, nd := range nodes {
 		trees := base
@@ -224,17 +210,12 @@ func (h *Hub) Train(ctx context.Context, cfg TrainConfig) ([]NodeTrain, error) {
 	return out, errors.Join(errs...)
 }
 
-// --------------------------------------------------------------- Predecir
-
 type PredictResult struct {
-	Probs []float32 // distribución de clases normalizada (n filas * NClasses)
-	Nodes int       // nodos que respondieron a tiempo
-	Trees int       // árboles que votaron
+	Probs []float32
+	Nodes int
+	Trees int
 }
 
-// Predict hace fan-out de las filas x a todos los nodos, espera sus sumas
-// parciales (fan-in) y normaliza entre los árboles que SÍ respondieron. Si un
-// nodo cae o es lento, la predicción se degrada pero no falla.
 func (h *Hub) Predict(ctx context.Context, x []float32) (PredictResult, error) {
 	nodes := h.snapshot()
 	if len(nodes) == 0 {
@@ -250,7 +231,7 @@ func (h *Hub) Predict(ctx context.Context, x []float32) (PredictResult, error) {
 		m   proto.Msg
 		err error
 	}
-	ch := make(chan reply, len(nodes)) // con búfer: ninguna goroutine queda bloqueada
+	ch := make(chan reply, len(nodes))
 	for _, nd := range nodes {
 		go func(nd *nodeConn) {
 			m, err := nd.call(ctx, proto.Msg{Kind: proto.Predict, X: x})
@@ -291,9 +272,6 @@ func (h *Hub) Predict(ctx context.Context, x []float32) (PredictResult, error) {
 	return res, nil
 }
 
-// ------------------------------------------------------------------ Estado
-
-// NodeInfo alimenta el panel de administrador (nodos, latencia, árboles).
 type NodeInfo struct {
 	ID         string  `json:"id"`
 	Addr       string  `json:"addr"`
@@ -316,11 +294,6 @@ func (h *Hub) Status() []NodeInfo {
 	return out
 }
 
-// -------------------------------------------------------------- Conexión
-
-// nodeConn es la conexión con un nodo. Varias goroutines pueden llamar a
-// call() a la vez: las escrituras se serializan con wmu y las respuestas se
-// entregan por ReqID a través del mapa pending.
 type nodeConn struct {
 	id, addr string
 	cores    int
@@ -329,15 +302,15 @@ type nodeConn struct {
 	dec      *gob.Decoder
 	hub      *Hub
 
-	wmu sync.Mutex // protege enc
+	wmu sync.Mutex
 
-	pmu     sync.Mutex // protege pending
+	pmu     sync.Mutex
 	pending map[uint64]chan proto.Msg
 
 	done chan struct{}
 	once sync.Once
 
-	lastSeen atomic.Int64 // UnixNano del último mensaje recibido
+	lastSeen atomic.Int64
 	pingSent atomic.Int64
 	rttNs    atomic.Int64
 	trees    atomic.Int32
@@ -355,7 +328,7 @@ func (n *nodeConn) send(m proto.Msg) error {
 	defer n.wmu.Unlock()
 	_ = n.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if err := n.enc.Encode(m); err != nil {
-		n.close() // un Encode a medias deja el flujo gob inservible
+		n.close()
 		return err
 	}
 	return nil
@@ -365,7 +338,7 @@ func (n *nodeConn) readLoop() {
 	defer n.hub.remove(n)
 	defer n.close()
 	for {
-		var m proto.Msg // nuevo en cada vuelta (gob no limpia campos omitidos)
+		var m proto.Msg
 		if err := n.dec.Decode(&m); err != nil {
 			return
 		}
@@ -381,7 +354,7 @@ func (n *nodeConn) readLoop() {
 		delete(n.pending, m.ReqID)
 		n.pmu.Unlock()
 		if ch != nil {
-			ch <- m // búfer de 1: nunca bloquea
+			ch <- m
 		}
 	}
 }
@@ -407,8 +380,6 @@ func (n *nodeConn) pingLoop() {
 	}
 }
 
-// call envía una petición y espera su respuesta, el plazo del contexto o la
-// caída del nodo, lo que ocurra primero.
 func (n *nodeConn) call(ctx context.Context, m proto.Msg) (proto.Msg, error) {
 	id := n.hub.nextReq.Add(1)
 	m.ReqID = id

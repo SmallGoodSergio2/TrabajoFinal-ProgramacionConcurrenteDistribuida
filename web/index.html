@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>PNP · Sistema Operativo de Predicción</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="login-view" class="screen login-screen">
+    <div class="usa-banner pnp-banner">
+      <img src="img/bandera-peru.png" alt="" width="22" height="15" />
+      <span>Sitio oficial de la Policía Nacional del Perú · Acceso restringido</span>
+    </div>
+    <header class="gov-header">
+      <img class="emblem" src="img/escudo-pnp.png" alt="Emblema PNP" />
+      <div class="gov-titles">
+        <p class="agency">POLICÍA NACIONAL DEL PERÚ</p>
+        <h1>Sistema Operativo de Predicción</h1>
+        <p class="sub">DIRINCRI · Análisis distribuido · Clasificación RESERVADO</p>
+      </div>
+      <img class="emblem peru" src="img/escudo-peru.png" alt="Escudo del Perú" />
+    </header>
+    <div class="login-body">
+      <section class="gov-panel login-box">
+        <h2>Ingreso al sistema</h2>
+        <p class="lede">Solo personal autorizado. Las sesiones quedan auditadas.</p>
+        <form id="login-form" autocomplete="on">
+          <label for="login-user">Usuario</label>
+          <input id="login-user" name="username" required autocomplete="username" />
+          <label for="login-pass">Contraseña</label>
+          <input id="login-pass" name="password" type="password" required autocomplete="current-password" />
+          <button type="submit" class="btn primary">Ingresar</button>
+          <p id="login-error" class="error" hidden></p>
+        </form>
+        <div class="cred-hint">
+          <p><strong>investigación</strong> — admin analista</p>
+          <p><strong>policía</strong> — operativo</p>
+        </div>
+      </section>
+      <aside class="gov-panel login-info">
+        <h2>Seguridad</h2>
+        <ul>
+          <li>JWT HS256 · sesión 8 horas</li>
+          <li>5 intentos fallidos = bloqueo 15 min</li>
+          <li>Exportación AES-256-GCM (solo investigación)</li>
+          <li>Datos no públicos</li>
+        </ul>
+        <div class="motto">DIOS · PATRIA · LEY</div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="app-view" class="screen app-screen" hidden>
+    <div class="usa-banner pnp-banner">
+      <img src="img/bandera-peru.png" alt="" width="22" height="15" />
+      <span>Sitio oficial PNP · Uso exclusivo institucional</span>
+      <span class="banner-right" id="clock">—</span>
+    </div>
+
+    <header class="gov-header compact">
+      <img class="emblem sm" src="img/escudo-pnp.png" alt="PNP" />
+      <div class="gov-titles">
+        <p class="agency">POLICÍA NACIONAL DEL PERÚ</p>
+        <h1>SOP-RF · Lima Metropolitana</h1>
+      </div>
+      <div class="session">
+        <div class="who">
+          <strong id="who-name">—</strong>
+          <span id="who-meta">—</span>
+        </div>
+        <span id="role-badge" class="badge">—</span>
+        <button id="btn-logout" class="btn ghost">Cerrar sesión</button>
+      </div>
+    </header>
+
+    <nav class="gov-nav" id="nav-tabs">
+      <button data-tab="mapa" class="active">Mapa en vivo</button>
+      <button data-tab="pred">Predicción</button>
+      <button data-tab="unidades">Unidades</button>
+      <button data-tab="cluster" data-admin>Cluster</button>
+      <span id="ws-live" class="ws-live" hidden>Cluster en vivo (WS)</span>
+      <button data-tab="train" data-admin>Entrenar</button>
+      <button data-tab="export" data-admin>Exportar</button>
+      <button data-tab="audit" data-admin>Auditoría</button>
+    </nav>
+
+    <main class="workspace">
+      <section id="tab-mapa" class="tab active pane-map">
+        <div id="map" class="map"></div>
+        <aside class="side-rail">
+          <div class="gov-panel tight">
+            <h2>Tu ubicación</h2>
+            <p id="geo-status" class="muted">Solicitando GPS…</p>
+            <div id="here-box" hidden>
+              <p class="dist-name" id="here-name">—</p>
+              <p class="mono" id="here-ubigeo">—</p>
+              <p id="here-coords" class="muted tiny">—</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-geo" class="btn secondary">GPS</button>
+              <button id="btn-predict-here" class="btn primary" disabled>Predecir</button>
+            </div>
+          </div>
+          <div class="gov-panel tight" id="district-card" hidden>
+            <h2 id="sel-name">Distrito</h2>
+            <p class="mono" id="sel-ubigeo"></p>
+            <dl class="stats" id="sel-stats"></dl>
+            <button id="btn-predict-sel" class="btn primary full">Predecir modalidad</button>
+          </div>
+          <div class="gov-panel tight legend">
+            <h2>Leyenda</h2>
+            <p><i class="swatch you"></i> Posición</p>
+            <p><i class="swatch sel"></i> Seleccionado</p>
+            <p><i class="swatch hot"></i> Alto volumen</p>
+          </div>
+        </aside>
+      </section>
+
+      <section id="tab-pred" class="tab">
+        <div class="split">
+          <div class="gov-panel fill">
+            <h2>Consulta de predicción</h2>
+            <form id="pred-form" class="form-inline">
+              <label>Ubigeo<select id="pred-ubigeo" required></select></label>
+              <label>Año<input id="pred-anio" type="number" min="2018" max="2030" required /></label>
+              <label>Mes<input id="pred-mes" type="number" min="1" max="12" required /></label>
+              <button class="btn primary" type="submit">Ejecutar RF</button>
+            </form>
+          </div>
+          <div class="gov-panel fill">
+            <h2>Resultado</h2>
+            <div id="pred-out" class="pred-out muted scroll-inner">Sin consulta aún.</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-unidades" class="tab">
+        <div class="gov-panel fill">
+          <h2>Unidades de referencia</h2>
+          <p class="muted tiny">DIRINCRI / DIVINCRI cubren zonas o toda Lima. Los Halcones operan por hotspots.</p>
+          <div id="units-list" class="units scroll-inner"></div>
+        </div>
+      </section>
+
+      <section id="tab-cluster" class="tab" data-admin>
+        <div class="split">
+          <div class="gov-panel fill"><h2>Nodos</h2><pre id="nodes-out" class="mono-block scroll-inner">—</pre></div>
+          <div class="gov-panel fill"><h2>Salud</h2><pre id="health-out" class="mono-block scroll-inner">—</pre></div>
+        </div>
+      </section>
+
+      <section id="tab-train" class="tab" data-admin>
+        <div class="gov-panel fill">
+          <h2>Entrenamiento distribuido</h2>
+          <form id="train-form" class="form-inline">
+            <label>Árboles <input id="train-trees" type="number" value="120" min="10" /></label>
+            <button class="btn primary" type="submit">Entrenar</button>
+          </form>
+          <pre id="train-out" class="mono-block scroll-inner"></pre>
+        </div>
+      </section>
+
+      <section id="tab-export" class="tab" data-admin>
+        <div class="gov-panel fill">
+          <h2>Exportación cifrada</h2>
+          <p class="muted tiny">AES-256-GCM + scrypt. La passphrase no se almacena.</p>
+          <form id="export-form" class="form-inline">
+            <label>Passphrase (≥12)<input id="export-pass" type="password" minlength="12" required autocomplete="new-password" /></label>
+            <label>Año<input id="export-anio" type="number" /></label>
+            <label>Mes<input id="export-mes" type="number" min="1" max="12" /></label>
+            <label class="check"><input id="export-lima" type="checkbox" checked /> Solo Lima</label>
+            <button class="btn primary" type="submit">Generar .pnpenc</button>
+          </form>
+          <p id="export-msg" class="muted tiny"></p>
+        </div>
+      </section>
+
+      <section id="tab-audit" class="tab" data-admin>
+        <div class="gov-panel fill">
+          <h2>Bitácora de seguridad</h2>
+          <pre id="audit-out" class="mono-block scroll-inner">—</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/app.js" type="module"></script>
+</body>
+</html>

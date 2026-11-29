@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 )
 
-// Params son los hiperparámetros del bosque.
 type Params struct {
 	NumTrees       int     `json:"num_trees" bson:"num_trees"`
 	MaxDepth       int     `json:"max_depth" bson:"max_depth"`
@@ -18,20 +17,22 @@ type Params struct {
 	Seed           uint64  `json:"seed" bson:"seed"`
 }
 
-// WithDefaults completa los valores no definidos y los acota a rangos válidos.
 func (p Params) WithDefaults(nFeatures int) Params {
 	if p.NumTrees <= 0 {
-		p.NumTrees = 30
+		p.NumTrees = 120
 	}
 	if p.MaxDepth <= 0 {
-		p.MaxDepth = 14
+		p.MaxDepth = 16
 	}
 	p.MaxDepth = min(p.MaxDepth, 30)
 	if p.MinSamplesLeaf <= 0 {
-		p.MinSamplesLeaf = 20
+		p.MinSamplesLeaf = 10
 	}
 	if p.MaxFeatures <= 0 {
 		p.MaxFeatures = max(1, int(math.Ceil(math.Sqrt(float64(nFeatures)))))
+		if nFeatures <= 48 {
+			p.MaxFeatures = max(p.MaxFeatures, (nFeatures*2+2)/3)
+		}
 	}
 	p.MaxFeatures = min(p.MaxFeatures, nFeatures)
 	if p.MaxBins <= 1 {
@@ -47,8 +48,6 @@ func (p Params) WithDefaults(nFeatures int) Params {
 	return p
 }
 
-// Forest es un conjunto de árboles; Importance acumula la reducción de
-// impureza Gini por característica.
 type Forest struct {
 	Trees      []Tree
 	NClasses   int
@@ -56,10 +55,6 @@ type Forest struct {
 	Importance []float64
 }
 
-// Train entrena p.NumTrees árboles en paralelo con un pool de workers.
-// Cada árbol escribe en su propia posición del slice, por lo que no hay
-// estado compartido mutable entre goroutines. progress se invoca desde
-// varias goroutines y debe ser seguro para uso concurrente.
 func Train(d *Dataset, p Params, workers int, progress func(done, total int)) *Forest {
 	p = p.WithDefaults(d.NFeatures)
 	if workers <= 0 {
@@ -100,8 +95,6 @@ func Train(d *Dataset, p Params, workers int, progress func(done, total int)) *F
 	return f
 }
 
-// Merged devuelve un bosque nuevo con los árboles de f y o, sin modificar
-// ninguno de los dos (otras goroutines pueden estar prediciendo con f).
 func (f *Forest) Merged(o *Forest) *Forest {
 	m := &Forest{
 		Trees:      make([]Tree, 0, len(f.Trees)+len(o.Trees)),
@@ -116,9 +109,6 @@ func (f *Forest) Merged(o *Forest) *Forest {
 	return m
 }
 
-// PredictBatch devuelve, para cada fila, la suma de las distribuciones de
-// clase de todos los árboles (n*NClasses). El coordinador normaliza
-// dividiendo entre el total de árboles de todos los nodos.
 func (f *Forest) PredictBatch(x []float32, workers int) []float32 {
 	nf, nc := f.NFeatures, f.NClasses
 	n := len(x) / nf

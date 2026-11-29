@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"sort"
@@ -24,12 +25,15 @@ type Config struct {
 	DefaultTrees int
 	SwaggerUI    string
 	OpenAPI      []byte
+	WebFS        fs.FS
 }
 
 type Server struct {
 	cfg   Config
 	hub   *coordinator.Hub
 	store *store.Store
+	auth  *AuthService
+	audit *auditLog
 
 	mu   sync.RWMutex
 	data *dataset.Prepared
@@ -39,12 +43,15 @@ type Server struct {
 
 func New(hub *coordinator.Hub, st *store.Store, cfg Config) *Server {
 	if cfg.DefaultTrees <= 0 {
-		cfg.DefaultTrees = 30
+		cfg.DefaultTrees = 120
 	}
 	if cfg.TestFraction <= 0 {
 		cfg.TestFraction = 0.1
 	}
-	return &Server{cfg: cfg, hub: hub, store: st}
+	return &Server{
+		cfg: cfg, hub: hub, store: st,
+		auth: NewAuthService(), audit: &auditLog{},
+	}
 }
 
 func (s *Server) LoadData(workers int) error {
@@ -72,13 +79,25 @@ func (s *Server) prepared() *dataset.Prepared {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	both := requireRoles(s.auth, RoleInvestigacion, RolePolicia)
+	admin := requireRoles(s.auth, RoleInvestigacion)
+
 	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.HandleFunc("GET /api/v1/nodes", s.handleNodes)
-	mux.HandleFunc("GET /api/v1/classes", s.handleClasses)
-	mux.HandleFunc("POST /api/v1/train", s.handleTrain)
-	mux.HandleFunc("POST /api/v1/predict", s.handlePredict)
-	mux.HandleFunc("GET /api/v1/predictions", s.handleListPredictions)
-	mux.HandleFunc("GET /api/v1/train-runs", s.handleListTrainRuns)
+	mux.HandleFunc("GET /ws", s.handleWS)
+	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	mux.HandleFunc("GET /api/v1/auth/me", both(s.handleMe))
+	mux.HandleFunc("GET /api/v1/districts", both(s.handleDistricts))
+	mux.HandleFunc("GET /api/v1/districts/{ubigeo}", both(s.handleDistrictDetail))
+	mux.HandleFunc("GET /api/v1/units", both(s.handleUnits))
+	mux.HandleFunc("GET /api/v1/nodes", both(s.handleNodes))
+	mux.HandleFunc("GET /api/v1/classes", both(s.handleClasses))
+	mux.HandleFunc("POST /api/v1/predict", both(s.handlePredict))
+	mux.HandleFunc("POST /api/v1/train", admin(s.handleTrain))
+	mux.HandleFunc("GET /api/v1/predictions", admin(s.handleListPredictions))
+	mux.HandleFunc("GET /api/v1/train-runs", admin(s.handleListTrainRuns))
+	mux.HandleFunc("POST /api/v1/export", admin(s.handleExport))
+	mux.HandleFunc("GET /api/v1/audit", admin(s.handleAudit))
+
 	mux.HandleFunc("GET /openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 		_, _ = w.Write(s.cfg.OpenAPI)
@@ -90,18 +109,38 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /swagger", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/swagger/", http.StatusFound)
 	})
-	return withCORS(withTiming(mux))
+
+	if s.cfg.WebFS != nil {
+		fileServer := http.FileServer(http.FS(s.cfg.WebFS))
+		mux.Handle("GET /app/", http.StripPrefix("/app/", fileServer))
+		mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/app/", http.StatusFound)
+		})
+	}
+
+	return withSecurityHeaders(withCORS(withTiming(mux)))
 }
 
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Permissions-Policy", "geolocation=(self)")
 		next.ServeHTTP(w, r)
 	})
 }

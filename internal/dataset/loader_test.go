@@ -43,8 +43,6 @@ func TestLoadCSVCleansAndValidates(t *testing.T) {
 	}
 }
 
-// Con muchos bloques pequeños, cada línea debe procesarse exactamente una
-// vez sin importar dónde caigan los cortes.
 func TestLoadCSVChunkBoundaries(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString("ANIO,MES,DPTO_HECHO_NEW,PROV_HECHO,DIST_HECHO,UBIGEO_HECHO,P_MODALIDADES,cantidad\n")

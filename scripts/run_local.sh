@@ -33,7 +33,7 @@ podman run -d --name api --network "$NET" -p 8080:8080 -v "$VOL" \
   localhost/cc65-api \
   -http=:8080 -tcp=:9000 -data="$DATA" \
   -mongo=mongodb://mongo:27017 -redis=redis:6379 \
-  -nodes="$NODES" -trees=30 -auto-train
+  -nodes="$NODES" -trees=120 -auto-train
 
 for i in $(seq 1 "$NODES"); do
   podman run -d --name "nodo-$i" --hostname "nodo-$i" --network "$NET" \
@@ -42,7 +42,12 @@ for i in $(seq 1 "$NODES"); do
 done
 
 echo
+echo "UI:       http://localhost:3000  (docker compose --profile no hace falta; ver docker-compose.yml servicio ui)"
+echo "App:      http://localhost:8080/app/"
+echo "WS:       ws://localhost:8080/ws"
 echo "Swagger:  http://localhost:8080/swagger/"
 echo "Health:   curl http://localhost:8080/health"
+echo "Login:    investigacion / PNP-Inv-2026!  |  policia / PNP-Pol-2026!"
+echo "Compose:  docker compose up --build -d"
 echo "Logs:     podman logs -f api"
 echo "Down:     ./scripts/run_local.sh down"

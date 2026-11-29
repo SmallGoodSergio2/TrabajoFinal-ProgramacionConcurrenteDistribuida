@@ -4,18 +4,20 @@ import (
 	"context"
 	"flag"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
 	"syscall"
 	"time"
 
+	"net/http"
+
 	"github.com/SmallGoodSergio2/TrabajoFinal-ProgramacionConcurrenteDistribuida/docs"
 	"github.com/SmallGoodSergio2/TrabajoFinal-ProgramacionConcurrenteDistribuida/internal/api"
 	"github.com/SmallGoodSergio2/TrabajoFinal-ProgramacionConcurrenteDistribuida/internal/coordinator"
 	"github.com/SmallGoodSergio2/TrabajoFinal-ProgramacionConcurrenteDistribuida/internal/rf"
 	"github.com/SmallGoodSergio2/TrabajoFinal-ProgramacionConcurrenteDistribuida/internal/store"
+	"github.com/SmallGoodSergio2/TrabajoFinal-ProgramacionConcurrenteDistribuida/web"
 )
 
 func getenv(k, def string) string {
@@ -33,7 +35,7 @@ func main() {
 	redisAddr := flag.String("redis", getenv("REDIS_ADDR", "localhost:6379"), "addr Redis host:port (vacío = sin caché)")
 	workers := flag.Int("workers", runtime.NumCPU(), "goroutines para cargar el dataset")
 	waitNodes := flag.Int("nodes", 0, "si >0, espera N nodos al arrancar")
-	trees := flag.Int("trees", 30, "árboles totales al auto-entrenar")
+	trees := flag.Int("trees", 120, "árboles totales al auto-entrenar")
 	autoTrain := flag.Bool("auto-train", false, "entrenar automáticamente tras conectar nodos")
 	flag.Parse()
 
@@ -64,6 +66,7 @@ func main() {
 		DefaultTrees: *trees,
 		SwaggerUI:    docs.SwaggerHTML,
 		OpenAPI:      docs.OpenAPI,
+		WebFS:        web.FS,
 	})
 
 	go func() {
@@ -118,7 +121,7 @@ func main() {
 
 	httpSrv := &http.Server{Addr: *httpAddr, Handler: srvAPI.Handler()}
 	go func() {
-		log.Printf("[api] HTTP en %s (Swagger: /swagger/)", *httpAddr)
+		log.Printf("[api] HTTP en %s (App: /app/  Swagger: /swagger/)", *httpAddr)
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatal(err)
 		}

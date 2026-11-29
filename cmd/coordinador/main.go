@@ -25,9 +25,9 @@ func main() {
 	nodes := flag.Int("nodes", 5, "nodos a esperar antes de entrenar")
 	wait := flag.Duration("wait", 2*time.Minute, "tiempo máximo esperando a los nodos")
 	path := flag.String("data", "Dataset/DenunciasPoliciales_1000000.csv", "CSV (la misma ruta debe ser válida en cada nodo)")
-	trees := flag.Int("trees", 30, "árboles totales del bosque (se reparten entre nodos)")
-	depth := flag.Int("depth", 14, "profundidad máxima")
-	leaf := flag.Int("leaf", 20, "mínimo de filas por hoja")
+	trees := flag.Int("trees", 120, "árboles totales del bosque (se reparten entre nodos)")
+	depth := flag.Int("depth", 16, "profundidad máxima")
+	leaf := flag.Int("leaf", 10, "mínimo de filas por hoja")
 	testFrac := flag.Float64("test", 0.1, "fracción de grupos distrito-mes para prueba")
 	benchN := flag.Int("bench", 500, "predicciones individuales para medir latencia")
 	conc := flag.Int("conc", 8, "clientes simultáneos en la prueba de latencia")
@@ -53,8 +53,6 @@ func main() {
 	}
 	printNodes(hub)
 
-	// El coordinador también carga el dataset (en paralelo con el entrenamiento
-	// de los nodos) porque necesita armar los vectores de características.
 	type loaded struct {
 		data *dataset.Prepared
 		err  error
@@ -126,11 +124,9 @@ func printNodes(hub *coordinator.Hub) {
 	}
 }
 
-// evaluate predice todo el conjunto de prueba a través del clúster, en lotes,
-// y calcula la exactitud ponderada (igual que cmd/entrenar).
 func evaluate(ctx context.Context, hub *coordinator.Hub, x []float32, y []uint8, w []float32, nc int) {
 	const batch = 2000
-	nf := dataset.NumFeatures
+	nf := dataset.NumFeatures()
 	var hit, tot float64
 	begin := time.Now()
 	for lo := 0; lo < len(y); lo += batch {
@@ -161,10 +157,8 @@ func evaluate(ctx context.Context, hub *coordinator.Hub, x []float32, y []uint8,
 	}
 }
 
-// latency mide predicciones de UNA fila (lo que hará el API) con `conc`
-// clientes concurrentes y reporta percentiles.
 func latency(hub *coordinator.Hub, x []float32, total, conc int) {
-	nf := dataset.NumFeatures
+	nf := dataset.NumFeatures()
 	rows := len(x) / nf
 	if rows == 0 || total <= 0 {
 		return
@@ -177,7 +171,7 @@ func latency(hub *coordinator.Hub, x []float32, total, conc int) {
 		_, err := hub.Predict(ctx, x[j*nf:(j+1)*nf])
 		return time.Since(t), err
 	}
-	for i := 0; i < 20; i++ { // calentamiento
+	for i := 0; i < 20; i++ {
 		one(i)
 	}
 

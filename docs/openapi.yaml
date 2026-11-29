@@ -26,6 +26,16 @@ paths:
                   nodes: { type: integer }
                   classes: { type: integer }
                   data_ready: { type: boolean }
+  /ws:
+    get:
+      summary: WebSocket estado del clúster (nodos / entrenamiento)
+      operationId: clusterWebSocket
+      description: |
+        Upgrade a WebSocket. Emite mensajes JSON `{"type":"cluster_status",...}`
+        con nodos conectados y estado de entrenamiento.
+      responses:
+        "101":
+          description: Switching Protocols (WebSocket)
   /api/v1/nodes:
     get:
       summary: Nodos ML conectados al hub TCP
@@ -51,9 +61,9 @@ paths:
             schema:
               type: object
               properties:
-                trees: { type: integer, example: 30 }
-                max_depth: { type: integer, example: 14 }
-                min_samples_leaf: { type: integer, example: 20 }
+                trees: { type: integer, example: 120 }
+                max_depth: { type: integer, example: 16 }
+                min_samples_leaf: { type: integer, example: 10 }
                 test_fraction: { type: number, example: 0.1 }
       responses:
         "200":
