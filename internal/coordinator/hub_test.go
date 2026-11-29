@@ -60,8 +60,7 @@ func TestStarTopologyFiveNodes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Sin modelo, la predicción debe fallar de forma limpia (no colgarse).
-	if _, err := hub.Predict(context.Background(), make([]float32, dataset.NumFeatures)); err == nil {
+	if _, err := hub.Predict(context.Background(), make([]float32, dataset.NumFeatures())); err == nil {
 		t.Fatal("se esperaba error: los nodos aún no tienen modelo")
 	}
 
@@ -86,7 +85,8 @@ func TestStarTopologyFiveNodes(t *testing.T) {
 		t.Fatalf("árboles entrenados = %d, se esperaban 10", trees)
 	}
 
-	x := []float32{2019, 6, 1, 101, 10110, 2.0}
+	x := make([]float32, dataset.NumFeatures())
+	copy(x, []float32{2019, 6, 1, 101, 10110, 2.0, 1.0, 0.5, -0.866})
 	r, err := hub.Predict(context.Background(), x)
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +102,6 @@ func TestStarTopologyFiveNodes(t *testing.T) {
 		t.Fatalf("las probabilidades suman %.4f, no 1", s)
 	}
 
-	// Tolerancia a fallos: se cae un nodo y el servicio sigue.
 	cancels[0]()
 	deadline := time.Now().Add(5 * time.Second)
 	for hub.NodeCount() != nNodes-1 && time.Now().Before(deadline) {

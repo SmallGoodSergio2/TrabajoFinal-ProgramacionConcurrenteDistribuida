@@ -1,0 +1,111 @@
+{
+  "unidades": [
+    {
+      "id": "DIRINCRI-LIM",
+      "nombre": "DIRINCRI Lima",
+      "tipo": "Dirección",
+      "alcance": "metropolitano",
+      "cobertura": "Todos los distritos de Lima Metropolitana",
+      "nota": "Dirección de Investigación Criminal: no es un distrito; coordina investigaciones a nivel metropolitano.",
+      "distritos": []
+    },
+    {
+      "id": "DIVINCRI-NORTE",
+      "nombre": "DIVINCRI Macro Norte",
+      "tipo": "División",
+      "alcance": "zonal",
+      "cobertura": "Comas, Independencia, Los Olivos, Puente Piedra, Carabayllo, Ancón, Santa Rosa",
+      "distritos": [
+        150110,
+        150112,
+        150117,
+        150125,
+        150106,
+        150102,
+        150139
+      ]
+    },
+    {
+      "id": "DIVINCRI-ESTE",
+      "nombre": "DIVINCRI Macro Este",
+      "tipo": "División",
+      "alcance": "zonal",
+      "cobertura": "SJL, Ate, El Agustino, Santa Anita, Lurigancho, Chaclacayo",
+      "distritos": [
+        150132,
+        150103,
+        150111,
+        150137,
+        150118,
+        150107
+      ]
+    },
+    {
+      "id": "DIVINCRI-SUR",
+      "nombre": "DIVINCRI Macro Sur",
+      "tipo": "División",
+      "alcance": "zonal",
+      "cobertura": "SJM, VMT, VES, Chorrillos, Surco, Lurín",
+      "distritos": [
+        150133,
+        150143,
+        150142,
+        150108,
+        150140,
+        150119
+      ]
+    },
+    {
+      "id": "DIVINCRI-CENTRO",
+      "nombre": "DIVINCRI Macro Centro",
+      "tipo": "División",
+      "alcance": "zonal",
+      "cobertura": "Cercado, La Victoria, Rímac, Breña, Jesús María, Lince",
+      "distritos": [
+        150101,
+        150115,
+        150128,
+        150105,
+        150113,
+        150116
+      ]
+    },
+    {
+      "id": "HALCONES",
+      "nombre": "Grupo Especial Los Halcones",
+      "tipo": "Grupo especial",
+      "alcance": "operativo",
+      "cobertura": "Despliegue móvil en hotspots (no asignado a un solo distrito)",
+      "nota": "Unidad de intervención rápida referenciada en operaciones contra delincuencia común y organizada. Cobertura dinámica según inteligencia.",
+      "distritos": [
+        150132,
+        150110,
+        150115,
+        150101,
+        150142,
+        150143
+      ]
+    },
+    {
+      "id": "DEPINCRI-SJL",
+      "nombre": "DEPINCRI San Juan de Lurigancho",
+      "tipo": "Departamento",
+      "alcance": "distrital",
+      "cobertura": "San Juan de Lurigancho",
+      "distritos": [
+        150132
+      ]
+    },
+    {
+      "id": "DEPINCRI-COMAS",
+      "nombre": "DEPINCRI Comas",
+      "tipo": "Departamento",
+      "alcance": "distrital",
+      "cobertura": "Comas",
+      "distritos": [
+        150110
+      ]
+    }
+  ],
+  "aviso": "Referencias educativas/operativas para el prototipo PC4. La organización real de la PNP puede variar."
+}

@@ -51,9 +51,9 @@ paths:
             schema:
               type: object
               properties:
-                trees: { type: integer, example: 30 }
-                max_depth: { type: integer, example: 14 }
-                min_samples_leaf: { type: integer, example: 20 }
+                trees: { type: integer, example: 120 }
+                max_depth: { type: integer, example: 16 }
+                min_samples_leaf: { type: integer, example: 10 }
                 test_fraction: { type: number, example: 0.1 }
       responses:
         "200":

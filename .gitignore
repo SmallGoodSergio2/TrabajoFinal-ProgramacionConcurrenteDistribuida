@@ -1,0 +1,28 @@
+# Binarios / build
+bin/
+*.exe
+/tmp/
+
+# Secrets y entorno
+.env
+.env.*
+!.env.example
+frontend/.env.local
+frontend/.env*.local
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.vercel/
+frontend/*.tsbuildinfo
+
+# Basura / capturas locales
+re
+*.ps
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp

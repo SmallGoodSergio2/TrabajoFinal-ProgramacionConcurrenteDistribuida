@@ -35,7 +35,7 @@ services:
       - -mongo=mongodb://mongo:27017
       - -redis=redis:6379
       - -nodes=5
-      - -trees=30
+      - -trees=120
       - -auto-train
     environment:
       HTTP_ADDR: ":8080"
@@ -57,7 +57,7 @@ services:
       - -listen=:9000
       - -nodes=5
       - -data=/data/DenunciasPoliciales_1000000.csv
-      - -trees=30
+      - -trees=120
       - -hold
     volumes: ["./Dataset:/data:ro,Z"]
     networks: [ml]

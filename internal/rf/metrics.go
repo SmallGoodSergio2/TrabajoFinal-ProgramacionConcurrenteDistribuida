@@ -5,16 +5,14 @@ import (
 	"slices"
 )
 
-// Metrics se calculan ponderando cada fila por su peso (número de denuncias).
 type Metrics struct {
 	Accuracy     float64
 	Top3Accuracy float64
 	LogLoss      float64
-	// Confusion[real][predicha] acumula pesos.
+
 	Confusion [][]float64
 }
 
-// Evaluate predice el conjunto d con el bosque y calcula las métricas.
 func Evaluate(f *Forest, d *Dataset, workers int) Metrics {
 	nc := d.NClasses
 	sums := f.PredictBatch(d.X, workers)
@@ -56,8 +54,6 @@ func Evaluate(f *Forest, d *Dataset, workers int) Metrics {
 	return m
 }
 
-// Baseline evalúa el modelo trivial que siempre predice la clase más
-// frecuente del entrenamiento y usa la distribución global como probabilidad.
 func Baseline(train, test *Dataset) (class int, accuracy, logLoss float64) {
 	prior := make([]float64, train.NClasses)
 	total := 0.0

@@ -1,5 +1,3 @@
-// Package dataset implementa la Parte A: carga concurrente, limpieza y
-// validación del dataset de denuncias policiales (MININTER - PNP).
 package dataset
 
 import (
@@ -15,7 +13,6 @@ import (
 	"time"
 )
 
-// Record es una fila limpia y validada del dataset.
 type Record struct {
 	Anio      int
 	Mes       int
@@ -27,7 +24,6 @@ type Record struct {
 	Cantidad  int
 }
 
-// LoadStats resume la ejecución del cargador concurrente.
 type LoadStats struct {
 	File       string  `json:"file" bson:"file"`
 	Bytes      int64   `json:"bytes" bson:"bytes"`
@@ -76,9 +72,6 @@ type chunkResult struct {
 	err     error
 }
 
-// LoadCSV lee el archivo dividiéndolo en bloques de bytes que se procesan
-// en paralelo por un pool de goroutines. Los resultados se reensamblan en
-// el orden original y se eliminan los duplicados exactos.
 func LoadCSV(path string, workers int) ([]Record, LoadStats, error) {
 	begin := time.Now()
 	if workers <= 0 {
@@ -225,9 +218,6 @@ func newParser(cols [numColumns]int) *parser {
 	return &parser{cols: cols, maxCol: maxCol, strings: make(map[string]string, 4096)}
 }
 
-// parseChunk procesa las líneas que empiezan dentro de [c.start, c.end).
-// Si el bloque no empieza en un inicio de línea, la línea parcial pertenece
-// al bloque anterior y se descarta.
 func (p *parser) parseChunk(f *os.File, size int64, c chunk) chunkResult {
 	res := chunkResult{index: c.index}
 	offset := c.start
@@ -317,7 +307,6 @@ func trimEOL(b []byte) []byte {
 	return b
 }
 
-// splitFields separa una línea CSV respetando comillas dobles (con "" como escape).
 func splitFields(line []byte, dst [][]byte) [][]byte {
 	dst = dst[:0]
 	for i := 0; i <= len(line); {
@@ -361,8 +350,6 @@ func splitFields(line []byte, dst [][]byte) [][]byte {
 
 func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\n' }
 
-// normalizeText recorta espacios, colapsa espacios internos y opcionalmente
-// convierte a mayúsculas.
 func normalizeText(b []byte, upper bool) []byte {
 	b = bytes.TrimFunc(b, func(r rune) bool { return r < 128 && isSpace(byte(r)) })
 	needsCollapse := false
@@ -403,7 +390,6 @@ func hasLower(b []byte) bool {
 	return false
 }
 
-// parseInt acepta enteros como "12" o "12.0".
 func parseInt(b []byte) (int, bool) {
 	b = bytes.TrimSpace(b)
 	if dot := bytes.IndexByte(b, '.'); dot >= 0 {
@@ -427,7 +413,6 @@ func parseInt(b []byte) (int, bool) {
 	return n, true
 }
 
-// parseUbigeo valida un código de 1 a 6 dígitos (se rellena con ceros a la izquierda).
 func parseUbigeo(b []byte) (int, bool) {
 	n, ok := parseInt(b)
 	if !ok || n <= 0 || n > 999999 {

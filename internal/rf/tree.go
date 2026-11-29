@@ -1,6 +1,3 @@
-// Package rf implementa un Random Forest de clasificación con árboles CART
-// ponderados. La búsqueda de cortes usa histogramas sobre características
-// discretizadas, lo que mantiene el costo lineal en el número de filas.
 package rf
 
 import (
@@ -10,7 +7,6 @@ import (
 	"sort"
 )
 
-// Dataset almacena las filas en formato fila-mayor: X[i*NFeatures+f].
 type Dataset struct {
 	X         []float32
 	Y         []uint8
@@ -21,7 +17,6 @@ type Dataset struct {
 
 func (d *Dataset) Rows() int { return len(d.Y) }
 
-// Node es un nodo del árbol; Feature < 0 indica hoja.
 type Node struct {
 	Feature   int
 	Threshold float32
@@ -34,7 +29,6 @@ type Tree struct {
 	Nodes []Node
 }
 
-// Predict devuelve la distribución de clases de la hoja alcanzada.
 func (t *Tree) Predict(x []float32) []float32 {
 	i := 0
 	for {
@@ -50,8 +44,6 @@ func (t *Tree) Predict(x []float32) []float32 {
 	}
 }
 
-// binned guarda cada característica discretizada en a lo sumo MaxBins
-// intervalos. edges[f][b] es el valor máximo del intervalo b.
 type binned struct {
 	bins  [][]uint8
 	edges [][]float32
@@ -122,8 +114,6 @@ type builder struct {
 	importance []float64
 }
 
-// trainTree entrena un árbol sobre una muestra bootstrap de Poisson
-// ponderada por el número de denuncias de cada fila.
 func trainTree(d *Dataset, b *binned, p Params, seed uint64) (Tree, []float64) {
 	n, nc := d.Rows(), d.NClasses
 	bld := &builder{
