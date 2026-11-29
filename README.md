@@ -76,4 +76,10 @@ Kanban: GitHub Projects / Issues del repositorio (etiquetas `parte-A`, `parte-B`
 
 ## Documentación adicional
 
-Ver `docs/ENTREGA.md` (rúbrica, checklist y alcance social).
+| Doc | Contenido |
+|-----|-----------|
+| `docs/ENTREGA.md` | Checklist rúbrica + impacto social |
+| `docs/INFORME_FINAL.md` | Informe técnico de entrega |
+| `docs/EVALUACION_EXPERIMENTAL.md` | Speedup carga / train |
+| `docs/GUION_VIDEO.md` | Guion video y sustentación |
+| `docs/bench-run.txt` | Salida cruda de `cmd/bench` |
