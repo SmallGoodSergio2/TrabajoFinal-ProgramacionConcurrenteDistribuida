@@ -26,6 +26,16 @@ paths:
                   nodes: { type: integer }
                   classes: { type: integer }
                   data_ready: { type: boolean }
+  /ws:
+    get:
+      summary: WebSocket estado del clúster (nodos / entrenamiento)
+      operationId: clusterWebSocket
+      description: |
+        Upgrade a WebSocket. Emite mensajes JSON `{"type":"cluster_status",...}`
+        con nodos conectados y estado de entrenamiento.
+      responses:
+        "101":
+          description: Switching Protocols (WebSocket)
   /api/v1/nodes:
     get:
       summary: Nodos ML conectados al hub TCP

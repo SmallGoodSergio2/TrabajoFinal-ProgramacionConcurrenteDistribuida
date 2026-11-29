@@ -68,6 +68,16 @@ services:
   nodo4: { <<: *nodo, hostname: nodo-4, environment: { NODE_ID: nodo-4 } }
   nodo5: { <<: *nodo, hostname: nodo-5, environment: { NODE_ID: nodo-5 } }
 
+  ui:
+    image: docker.io/library/nginx:1.27-alpine
+    volumes:
+      - ./web:/usr/share/nginx/html:ro,Z
+      - ./deploy/nginx-ui.conf:/etc/nginx/conf.d/default.conf:ro,Z
+    ports:
+      - "3000:80"
+    depends_on: [api]
+    networks: [ml]
+
 networks:
   ml: {}
 

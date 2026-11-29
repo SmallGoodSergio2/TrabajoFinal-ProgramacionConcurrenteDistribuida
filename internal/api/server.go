@@ -83,6 +83,7 @@ func (s *Server) Handler() http.Handler {
 	admin := requireRoles(s.auth, RoleInvestigacion)
 
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.HandleFunc("GET /api/v1/auth/me", both(s.handleMe))
 	mux.HandleFunc("GET /api/v1/districts", both(s.handleDistricts))
