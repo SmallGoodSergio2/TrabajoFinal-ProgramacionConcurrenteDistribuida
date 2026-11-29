@@ -10,7 +10,6 @@ import (
 	"sync"
 )
 
-// Índices de las características que recibe el modelo.
 const (
 	FeatAnio = iota
 	FeatMes
@@ -18,12 +17,36 @@ const (
 	FeatProv
 	FeatUbigeo
 	FeatVolumen
-	NumFeatures
+	FeatSeasonality
+	FeatMesSin
+	FeatMesCos
+	BaseFeatures
 )
 
-var FeatureNames = []string{"anio", "mes", "departamento", "provincia", "ubigeo", "volumen_distrital"}
+const MaxClasses = 7
 
-// District agrupa la información de un distrito calculada sobre el set de entrenamiento.
+var BaseFeatureNames = []string{
+	"anio", "mes", "departamento", "provincia", "ubigeo", "volumen_distrital",
+	"seasonality", "mes_sin", "mes_cos",
+}
+
+func NumFeatures() int { return BaseFeatures + 3*MaxClasses }
+
+func FeatureNames(classes []string) []string {
+	names := append([]string{}, BaseFeatureNames...)
+	prefixes := []string{"prior_", "lag_", "yoy_"}
+	for _, prefix := range prefixes {
+		for i := 0; i < MaxClasses; i++ {
+			label := "cls"
+			if i < len(classes) {
+				label = classes[i]
+			}
+			names = append(names, prefix+label)
+		}
+	}
+	return names
+}
+
 type District struct {
 	Ubigeo     int     `json:"ubigeo"`
 	Dpto       string  `json:"dpto"`
@@ -32,21 +55,33 @@ type District struct {
 	Total      int64   `json:"total"`
 	Months     int     `json:"months"`
 	AvgMonthly float64 `json:"avg_monthly"`
+	ClassShare []float64
 }
 
-// MonthKey identifica las denuncias de un distrito en un mes concreto.
 type MonthKey struct {
 	Ubigeo, Anio, Mes int
 }
 
-// Prepared es el dataset listo para entrenar, con los índices de
-// entrenamiento/prueba, los distritos y los agregados.
+type Sample struct {
+	Ubigeo   int
+	Anio     int
+	Mes      int
+	Dpto     string
+	Prov     string
+	Dist     string
+	Counts   []float64
+	Total    float64
+	Majority uint8
+}
+
 type Prepared struct {
 	Records    []Record
+	Samples    []Sample
 	Classes    []string
 	ClassIndex map[string]int
 	Districts  map[int]*District
-	// DistrictList está ordenada por ubigeo.
+	ByKey      map[MonthKey]int
+
 	DistrictList []*District
 	Train        []int
 	Test         []int
@@ -57,12 +92,11 @@ type Prepared struct {
 	MaxYear      int
 }
 
-// Prepare construye las estructuras derivadas usando varias goroutines.
 func Prepare(records []Record, load LoadStats, testFraction float64, workers int) *Prepared {
 	if workers <= 0 {
 		workers = runtime.NumCPU()
 	}
-	p := &Prepared{Records: records, Load: load, Districts: map[int]*District{}, MinYear: math.MaxInt}
+	p := &Prepared{Records: records, Load: load, Districts: map[int]*District{}, ByKey: map[MonthKey]int{}, MinYear: math.MaxInt}
 
 	classSet := map[string]struct{}{}
 	for i := range records {
@@ -75,68 +109,147 @@ func Prepare(records []Record, load LoadStats, testFraction float64, workers int
 		p.Classes = append(p.Classes, c)
 	}
 	sort.Strings(p.Classes)
+	if len(p.Classes) > MaxClasses {
+		p.Classes = p.Classes[:MaxClasses]
+	}
 	p.ClassIndex = make(map[string]int, len(p.Classes))
 	for i, c := range p.Classes {
 		p.ClassIndex[c] = i
 	}
+	nc := len(p.Classes)
+
+	type accum struct {
+		counts         []float64
+		total          float64
+		dpto, prov, dist string
+	}
+	groups := map[MonthKey]*accum{}
+	for i := range records {
+		r := &records[i]
+		if r.Cantidad == 0 {
+			continue
+		}
+		ci, ok := p.ClassIndex[r.Modalidad]
+		if !ok {
+			continue
+		}
+		key := MonthKey{r.Ubigeo, r.Anio, r.Mes}
+		g := groups[key]
+		if g == nil {
+			g = &accum{counts: make([]float64, nc), dpto: r.Dpto, prov: r.Prov, dist: r.Dist}
+			groups[key] = g
+		}
+		c := float64(r.Cantidad)
+		g.counts[ci] += c
+		g.total += c
+	}
+
+	keys := make([]MonthKey, 0, len(groups))
+	for k := range groups {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if a.Ubigeo != b.Ubigeo {
+			return a.Ubigeo < b.Ubigeo
+		}
+		if a.Anio != b.Anio {
+			return a.Anio < b.Anio
+		}
+		return a.Mes < b.Mes
+	})
+
+	p.Samples = make([]Sample, 0, len(keys))
+	for _, k := range keys {
+		g := groups[k]
+		maj := 0
+		for c := 1; c < nc; c++ {
+			if g.counts[c] > g.counts[maj] {
+				maj = c
+			}
+		}
+		p.ByKey[k] = len(p.Samples)
+		p.Samples = append(p.Samples, Sample{
+			Ubigeo: k.Ubigeo, Anio: k.Anio, Mes: k.Mes,
+			Dpto: g.dpto, Prov: g.prov, Dist: g.dist,
+			Counts: append([]float64(nil), g.counts...),
+			Total: g.total, Majority: uint8(maj),
+		})
+	}
 
 	threshold := uint32(testFraction * 1000)
 	monthsSeen := map[int]map[int]struct{}{}
-	for i := range records {
-		r := &records[i]
-		key := MonthKey{r.Ubigeo, r.Anio, r.Mes}
-		d := p.Districts[r.Ubigeo]
+	classByDist := map[int][]float64{}
+	for i := range p.Samples {
+		s := &p.Samples[i]
+		key := MonthKey{s.Ubigeo, s.Anio, s.Mes}
+		d := p.Districts[s.Ubigeo]
 		if d == nil {
-			d = &District{Ubigeo: r.Ubigeo, Dpto: r.Dpto, Prov: r.Prov, Dist: r.Dist}
-			p.Districts[r.Ubigeo] = d
-			monthsSeen[r.Ubigeo] = map[int]struct{}{}
-		}
-		if r.Cantidad == 0 {
-			continue
+			d = &District{Ubigeo: s.Ubigeo, Dpto: s.Dpto, Prov: s.Prov, Dist: s.Dist, ClassShare: make([]float64, nc)}
+			p.Districts[s.Ubigeo] = d
+			monthsSeen[s.Ubigeo] = map[int]struct{}{}
+			classByDist[s.Ubigeo] = make([]float64, nc)
 		}
 		if groupHash(key)%1000 < threshold {
 			p.Test = append(p.Test, i)
 			continue
 		}
 		p.Train = append(p.Train, i)
-		d.Total += int64(r.Cantidad)
-		monthsSeen[r.Ubigeo][r.Anio*12+r.Mes] = struct{}{}
+		d.Total += int64(s.Total)
+		monthsSeen[s.Ubigeo][s.Anio*12+s.Mes] = struct{}{}
+		for c, v := range s.Counts {
+			classByDist[s.Ubigeo][c] += v
+		}
 	}
 	for u, d := range p.Districts {
 		d.Months = len(monthsSeen[u])
 		if d.Months > 0 {
 			d.AvgMonthly = float64(d.Total) / float64(d.Months)
 		}
+		sum := 0.0
+		for _, v := range classByDist[u] {
+			sum += v
+		}
+		d.ClassShare = make([]float64, nc)
+		if sum > 0 {
+			for c, v := range classByDist[u] {
+				d.ClassShare[c] = v / sum
+			}
+		}
 		p.DistrictList = append(p.DistrictList, d)
 	}
 	slices.SortFunc(p.DistrictList, func(a, b *District) int { return a.Ubigeo - b.Ubigeo })
 
 	p.Aggregates = aggregate(records, p.Districts, workers)
-	p.Seasonality = seasonality(records)
+	p.Seasonality = seasonalityFromSamples(p.Samples, p.Train)
 	return p
 }
 
-// seasonality devuelve el índice mensual (1 = mes promedio) usando solo los
-// años con los 12 meses registrados, para que un año parcial no sesgue los
-// meses que le faltan.
-func seasonality(records []Record) [12]float64 {
-	byYear := map[int]*[12]int64{}
-	for i := range records {
-		r := &records[i]
-		m := byYear[r.Anio]
+func seasonalityFromSamples(samples []Sample, train []int) [12]float64 {
+	byYear := map[int]*[12]float64{}
+	for _, i := range train {
+		s := &samples[i]
+		m := byYear[s.Anio]
 		if m == nil {
-			m = &[12]int64{}
-			byYear[r.Anio] = m
+			m = &[12]float64{}
+			byYear[s.Anio] = m
 		}
-		m[r.Mes-1] += int64(r.Cantidad)
+		m[s.Mes-1] += s.Total
 	}
 	var totals [12]float64
 	for _, months := range byYear {
-		if slices.Contains(months[:], 0) {
+		complete := true
+		for _, v := range months {
+			if v == 0 {
+				complete = false
+				break
+			}
+		}
+		if !complete {
 			continue
 		}
 		for i, v := range months {
-			totals[i] += float64(v)
+			totals[i] += v
 		}
 	}
 	var mean float64
@@ -165,38 +278,118 @@ func groupHash(k MonthKey) uint32 {
 	return h.Sum32()
 }
 
-// Features escribe el vector de características para un distrito y mes.
+func ShardOf(k MonthKey, nShards int) int {
+	if nShards <= 1 {
+		return 0
+	}
+	return int(groupHash(k) % uint32(nShards))
+}
+
+func prevMonth(anio, mes int) (int, int) {
+	if mes <= 1 {
+		return anio - 1, 12
+	}
+	return anio, mes - 1
+}
+
+func (p *Prepared) sharesAt(ubigeo, anio, mes int) []float64 {
+	if idx, ok := p.ByKey[MonthKey{ubigeo, anio, mes}]; ok {
+		s := &p.Samples[idx]
+		out := make([]float64, len(p.Classes))
+		if s.Total > 0 {
+			for c, v := range s.Counts {
+				if c < len(out) {
+					out[c] = v / s.Total
+				}
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+func (p *Prepared) lagShares(ubigeo, anio, mes int) []float64 {
+	pa, pm := prevMonth(anio, mes)
+	if sh := p.sharesAt(ubigeo, pa, pm); sh != nil {
+		return sh
+	}
+	if d := p.Districts[ubigeo]; d != nil && len(d.ClassShare) > 0 {
+		return append([]float64(nil), d.ClassShare...)
+	}
+	return make([]float64, len(p.Classes))
+}
+
+func (p *Prepared) yoyShares(ubigeo, anio, mes int) []float64 {
+	if sh := p.sharesAt(ubigeo, anio-1, mes); sh != nil {
+		return sh
+	}
+	return p.lagShares(ubigeo, anio, mes)
+}
+
 func (p *Prepared) Features(ubigeo, anio, mes int, dst []float32) ([]float32, bool) {
 	d, ok := p.Districts[ubigeo]
 	if !ok {
 		return dst, false
 	}
-	return append(dst,
+	m := mes
+	if m < 1 {
+		m = 1
+	}
+	if m > 12 {
+		m = 12
+	}
+	angle := 2 * math.Pi * float64(m-1) / 12
+	dst = append(dst,
 		float32(anio),
 		float32(mes),
 		float32(ubigeo/10000),
 		float32(ubigeo/100),
 		float32(ubigeo),
 		float32(math.Log1p(d.AvgMonthly)),
-	), true
+		float32(p.Seasonality[m-1]),
+		float32(math.Sin(angle)),
+		float32(math.Cos(angle)),
+	)
+	for i := 0; i < MaxClasses; i++ {
+		v := 0.0
+		if d.ClassShare != nil && i < len(d.ClassShare) {
+			v = d.ClassShare[i]
+		}
+		dst = append(dst, float32(v))
+	}
+	lag := p.lagShares(ubigeo, anio, mes)
+	for i := 0; i < MaxClasses; i++ {
+		v := 0.0
+		if i < len(lag) {
+			v = lag[i]
+		}
+		dst = append(dst, float32(v))
+	}
+	yoy := p.yoyShares(ubigeo, anio, mes)
+	for i := 0; i < MaxClasses; i++ {
+		v := 0.0
+		if i < len(yoy) {
+			v = yoy[i]
+		}
+		dst = append(dst, float32(v))
+	}
+	return dst, true
 }
 
-// Matrix genera la matriz de entrenamiento (fila mayor) para los índices dados.
-// Cada fila agregada pesa tanto como su número de denuncias.
 func (p *Prepared) Matrix(idx []int) (x []float32, y []uint8, w []float32) {
-	x = make([]float32, 0, len(idx)*NumFeatures)
+	nf := NumFeatures()
+	x = make([]float32, 0, len(idx)*nf)
 	y = make([]uint8, len(idx))
 	w = make([]float32, len(idx))
 	for j, i := range idx {
-		r := &p.Records[i]
-		x, _ = p.Features(r.Ubigeo, r.Anio, r.Mes, x)
-		y[j] = uint8(p.ClassIndex[r.Modalidad])
-		w[j] = float32(r.Cantidad)
+		s := &p.Samples[i]
+		x, _ = p.Features(s.Ubigeo, s.Anio, s.Mes, x)
+		y[j] = s.Majority
+		w[j] = float32(s.Total)
 	}
 	return x, y, w
 }
 
-// Aggregates contiene estadísticas descriptivas para el panel de impacto social.
 type Aggregates struct {
 	TotalDenuncias   int64                       `json:"total_denuncias"`
 	Registros        int                         `json:"registros"`
@@ -226,8 +419,6 @@ type partial struct {
 	porDistrito  map[int]int64
 }
 
-// aggregate aplica map-reduce: cada goroutine resume un segmento de los
-// registros y luego se combinan los parciales.
 func aggregate(records []Record, districts map[int]*District, workers int) *Aggregates {
 	parts := make([]partial, workers)
 	var wg sync.WaitGroup

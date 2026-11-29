@@ -1,5 +1,3 @@
-// Comando bench: mide el speedup del cargador concurrente y del
-// entrenamiento paralelo frente a su ejecución con un solo worker.
 package main
 
 import (
@@ -72,8 +70,8 @@ func main() {
 	rng := rand.New(rand.NewPCG(42, 7))
 	rng.Shuffle(len(idx), func(i, j int) { idx[i], idx[j] = idx[j], idx[i] })
 	x, y, w := data.Matrix(idx)
-	full := &rf.Dataset{X: x, Y: y, W: w, NFeatures: dataset.NumFeatures, NClasses: len(data.Classes)}
-	params := rf.Params{NumTrees: *trees, MaxDepth: 14, MinSamplesLeaf: 20}
+	full := &rf.Dataset{X: x, Y: y, W: w, NFeatures: dataset.NumFeatures(), NClasses: len(data.Classes)}
+	params := rf.Params{NumTrees: *trees, MaxDepth: 16, MinSamplesLeaf: 10}
 
 	header(fmt.Sprintf("Parte B: entrenamiento paralelo de %d árboles (%d filas)", *trees, full.Rows()), "goroutines")
 	for _, g := range []int{1, 2, 4, 8} {

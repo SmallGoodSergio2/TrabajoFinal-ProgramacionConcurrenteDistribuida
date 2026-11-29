@@ -1,5 +1,3 @@
-// Comando entrenar: carga y limpia el dataset de forma concurrente, muestra
-// el análisis descriptivo, entrena el Random Forest en paralelo y lo evalúa.
 package main
 
 import (
@@ -20,9 +18,9 @@ var meses = []string{"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Se
 func main() {
 	path := flag.String("data", "Dataset/DenunciasPoliciales_1000000.csv", "ruta del CSV")
 	workers := flag.Int("workers", runtime.NumCPU(), "goroutines para carga y entrenamiento")
-	trees := flag.Int("trees", 30, "número de árboles")
-	depth := flag.Int("depth", 14, "profundidad máxima")
-	leaf := flag.Int("leaf", 20, "mínimo de filas por hoja")
+	trees := flag.Int("trees", 120, "número de árboles")
+	depth := flag.Int("depth", 16, "profundidad máxima")
+	leaf := flag.Int("leaf", 10, "mínimo de filas por hoja")
 	testFraction := flag.Float64("test", 0.1, "fracción de grupos distrito-mes para prueba")
 	flag.Parse()
 
@@ -58,24 +56,24 @@ func main() {
 
 	toDataset := func(idx []int) *rf.Dataset {
 		x, y, w := data.Matrix(idx)
-		return &rf.Dataset{X: x, Y: y, W: w, NFeatures: dataset.NumFeatures, NClasses: len(data.Classes)}
+		return &rf.Dataset{X: x, Y: y, W: w, NFeatures: dataset.NumFeatures(), NClasses: len(data.Classes)}
 	}
 	train, test := toDataset(data.Train), toDataset(data.Test)
-	params := rf.Params{NumTrees: *trees, MaxDepth: *depth, MinSamplesLeaf: *leaf}.WithDefaults(dataset.NumFeatures)
+	params := rf.Params{NumTrees: *trees, MaxDepth: *depth, MinSamplesLeaf: *leaf}.WithDefaults(dataset.NumFeatures())
 
-	fmt.Println("\n== Parte B: entrenamiento paralelo del Random Forest ==")
-	fmt.Printf("entrenamiento=%d filas prueba=%d filas parámetros=%+v\n", train.Rows(), test.Rows(), params)
+	fmt.Println("\n== Parte B: RF sobre grupos distrito-mes (modalidad mayoritaria) ==")
+	fmt.Printf("grupos train=%d test=%d samples=%d parámetros=%+v\n", train.Rows(), test.Rows(), len(data.Samples), params)
 	begin := time.Now()
 	forest := rf.Train(train, params, *workers, func(done, total int) {
 		fmt.Printf("\r  árboles %d/%d", done, total)
 	})
 	fmt.Printf("\ntiempo de entrenamiento=%.1f ms con %d goroutines\n", float64(time.Since(begin).Microseconds())/1000, *workers)
 
-	fmt.Println("\n== Evaluación (ponderada por número de denuncias) ==")
+	fmt.Println("\n== Evaluación (mayoritaria del distrito-mes, ponderada por denuncias) ==")
 	m := rf.Evaluate(forest, test, *workers)
 	base, baseAcc, baseLoss := rf.Baseline(train, test)
 	fmt.Printf("accuracy=%.2f%%  top3=%.2f%%  logloss=%.3f\n", 100*m.Accuracy, 100*m.Top3Accuracy, m.LogLoss)
-	fmt.Printf("línea base (%s): accuracy=%.2f%%  logloss=%.3f\n", data.Classes[base], 100*baseAcc, baseLoss)
+	fmt.Printf("línea base global (%s): accuracy=%.2f%%  logloss=%.3f\n", data.Classes[base], 100*baseAcc, baseLoss)
 	fmt.Println("por clase (precisión / recall):")
 	for k, name := range data.Classes {
 		var support, predicted float64
@@ -109,12 +107,17 @@ func main() {
 	for _, v := range forest.Importance {
 		total += v
 	}
+	names := dataset.FeatureNames(data.Classes)
 	order := make([]int, len(forest.Importance))
 	for i := range order {
 		order[i] = i
 	}
 	slices.SortFunc(order, func(a, b int) int { return cmp.Compare(forest.Importance[b], forest.Importance[a]) })
 	for _, f := range order {
-		fmt.Printf("  %-18s %5.1f%%\n", dataset.FeatureNames[f], 100*forest.Importance[f]/total)
+		name := fmt.Sprintf("f%d", f)
+		if f < len(names) {
+			name = names[f]
+		}
+		fmt.Printf("  %-42s %5.1f%%\n", name, 100*forest.Importance[f]/total)
 	}
 }
