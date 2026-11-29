@@ -397,10 +397,47 @@ async function refreshAudit() {
   }
 }
 
+function startClusterWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const wsURL = `${proto}://${location.host}/ws`;
+  let es = null;
+  try {
+    es = new WebSocket(wsURL);
+  } catch {
+    return;
+  }
+  const badge = document.getElementById('ws-live');
+  es.onopen = () => {
+    if (badge) {
+      badge.hidden = false;
+      badge.textContent = 'Cluster en vivo (WS)';
+    }
+  };
+  es.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type !== 'cluster_status') return;
+      if (badge) {
+        badge.hidden = false;
+        badge.textContent = `WS · ${msg.nodes} nodos${msg.training ? ' · entrenando' : ''}`;
+      }
+      const pre = $('#nodes-out');
+      if (pre && document.querySelector('#tab-cluster.active')) {
+        pre.textContent = JSON.stringify(msg, null, 2);
+      }
+    } catch { /* ignore */ }
+  };
+  es.onclose = () => {
+    if (badge) badge.textContent = 'WS desconectado · reintento…';
+    setTimeout(startClusterWS, 4000);
+  };
+}
+
 async function bootApp() {
   showApp();
   await initMap();
   await loadUnits();
+  startClusterWS();
   if (isAdmin()) refreshCluster();
 }
 

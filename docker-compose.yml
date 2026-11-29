@@ -1,0 +1,70 @@
+# Despliegue TF CC65 — UI + API + Cluster ML + Mongo + Redis
+x-nodo: &nodo
+  image: cc65-nodo
+  build:
+    context: .
+    dockerfile: Containerfile
+    args: { CMD: nodo }
+  command: ["-coord=api:9000", "-workers=2"]
+  volumes: ["./Dataset:/data:ro"]
+  restart: on-failure
+  depends_on: [api]
+  networks: [ml]
+
+services:
+  mongo:
+    image: mongo:7
+    volumes: ["mongo_data:/data/db"]
+    networks: [ml]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    networks: [ml]
+    restart: unless-stopped
+
+  api:
+    image: cc65-api
+    build:
+      context: .
+      dockerfile: Containerfile
+      args: { CMD: api }
+    command:
+      - -http=:8080
+      - -tcp=:9000
+      - -data=/data/DenunciasPoliciales_1000000.csv
+      - -mongo=mongodb://mongo:27017
+      - -redis=redis:6379
+      - -nodes=5
+      - -trees=120
+      - -auto-train
+    ports:
+      - "8080:8080"
+    volumes: ["./Dataset:/data:ro"]
+    depends_on: [mongo, redis]
+    networks: [ml]
+    restart: unless-stopped
+
+  nodo1: { <<: *nodo, hostname: nodo-1, environment: { NODE_ID: nodo-1 } }
+  nodo2: { <<: *nodo, hostname: nodo-2, environment: { NODE_ID: nodo-2 } }
+  nodo3: { <<: *nodo, hostname: nodo-3, environment: { NODE_ID: nodo-3 } }
+  nodo4: { <<: *nodo, hostname: nodo-4, environment: { NODE_ID: nodo-4 } }
+  nodo5: { <<: *nodo, hostname: nodo-5, environment: { NODE_ID: nodo-5 } }
+
+  # SPA estática (Parte UI) — proxy /api y /ws → api
+  ui:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./deploy/nginx-ui.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "3000:80"
+    depends_on: [api]
+    networks: [ml]
+    restart: unless-stopped
+
+networks:
+  ml: {}
+
+volumes:
+  mongo_data: {}

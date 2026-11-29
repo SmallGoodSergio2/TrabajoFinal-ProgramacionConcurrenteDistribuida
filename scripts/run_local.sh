@@ -42,9 +42,12 @@ for i in $(seq 1 "$NODES"); do
 done
 
 echo
+echo "UI:       http://localhost:3000  (docker compose --profile no hace falta; ver docker-compose.yml servicio ui)"
 echo "App:      http://localhost:8080/app/"
+echo "WS:       ws://localhost:8080/ws"
 echo "Swagger:  http://localhost:8080/swagger/"
 echo "Health:   curl http://localhost:8080/health"
 echo "Login:    investigacion / PNP-Inv-2026!  |  policia / PNP-Pol-2026!"
+echo "Compose:  docker compose up --build -d"
 echo "Logs:     podman logs -f api"
 echo "Down:     ./scripts/run_local.sh down"
