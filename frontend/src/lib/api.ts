@@ -20,6 +20,14 @@ export type District = {
   top_share?: number;
 };
 
+/** En Vercel: URL pública de la API en la VM. En local vacío → rewrites de Next. */
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+
+function url(path: string): string {
+  if (!API_BASE) return path;
+  return `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 async function parse<T>(res: Response): Promise<T> {
   const text = await res.text();
   let data: unknown = null;
@@ -46,22 +54,22 @@ export function api(token: string | null) {
 
   return {
     login: (username: string, password: string) =>
-      fetch("/api/v1/auth/login", {
+      fetch(url("/api/v1/auth/login"), {
         method: "POST",
         headers: headers(),
         body: JSON.stringify({ username, password }),
       }).then((r) => parse<{ token: string; user: User }>(r)),
 
     me: () =>
-      fetch("/api/v1/auth/me", { headers: headers() }).then((r) => parse<User>(r)),
+      fetch(url("/api/v1/auth/me"), { headers: headers() }).then((r) => parse<User>(r)),
 
     districts: (lima = true) =>
-      fetch(`/api/v1/districts?lima=${lima ? "1" : "0"}`, { headers: headers() }).then(
+      fetch(url(`/api/v1/districts?lima=${lima ? "1" : "0"}`), { headers: headers() }).then(
         (r) => parse<{ count: number; items: District[]; years: { min: number; max: number } }>(r),
       ),
 
     district: (ubigeo: number) =>
-      fetch(`/api/v1/districts/${ubigeo}`, { headers: headers() }).then((r) =>
+      fetch(url(`/api/v1/districts/${ubigeo}`), { headers: headers() }).then((r) =>
         parse<{
           ubigeo: number;
           distrito: string;
@@ -75,7 +83,7 @@ export function api(token: string | null) {
       ),
 
     units: () =>
-      fetch("/api/v1/units", { headers: headers() }).then((r) =>
+      fetch(url("/api/v1/units"), { headers: headers() }).then((r) =>
         parse<{
           aviso: string;
           unidades: Array<{
@@ -91,7 +99,7 @@ export function api(token: string | null) {
       ),
 
     predict: (ubigeo: number, anio: number, mes: number) =>
-      fetch("/api/v1/predict", {
+      fetch(url("/api/v1/predict"), {
         method: "POST",
         headers: headers(),
         body: JSON.stringify({ ubigeo, anio, mes }),
@@ -110,10 +118,10 @@ export function api(token: string | null) {
         }>(r),
       ),
 
-    nodes: () => fetch("/api/v1/nodes", { headers: headers() }).then((r) => parse(r)),
-    health: () => fetch("/health").then((r) => parse(r)),
+    nodes: () => fetch(url("/api/v1/nodes"), { headers: headers() }).then((r) => parse(r)),
+    health: () => fetch(url("/health")).then((r) => parse(r)),
     train: (trees: number) =>
-      fetch("/api/v1/train", {
+      fetch(url("/api/v1/train"), {
         method: "POST",
         headers: headers(),
         body: JSON.stringify({ trees }),
@@ -125,7 +133,7 @@ export function api(token: string | null) {
       mes: number;
       lima_only: boolean;
     }) =>
-      fetch("/api/v1/export", {
+      fetch(url("/api/v1/export"), {
         method: "POST",
         headers: headers(),
         body: JSON.stringify(body),
@@ -142,7 +150,7 @@ export function api(token: string | null) {
       ),
 
     audit: () =>
-      fetch("/api/v1/audit", { headers: headers() }).then((r) =>
+      fetch(url("/api/v1/audit"), { headers: headers() }).then((r) =>
         parse<{ items: unknown[] }>(r),
       ),
   };
