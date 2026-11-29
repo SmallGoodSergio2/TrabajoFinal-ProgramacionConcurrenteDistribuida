@@ -40,3 +40,9 @@ Login → Predicción (distrito Lima) → Cluster (ver nodos; badge WS en vivo).
 ## Ética / student outcome 4
 
 Datos de denuncias tratados como **reservados**: autenticación JWT, roles, auditoría, cabeceras de seguridad y aviso de uso institucional. El sistema orienta recursos preventivos; no sustituye el criterio policial ni expone datos personales de víctimas.
+
+## Documentos de entrega
+
+- Informe: `docs/INFORME_FINAL.md`
+- Experimentos: `docs/EVALUACION_EXPERIMENTAL.md` + `docs/bench-run.txt`
+- Guion video/sustentación: `docs/GUION_VIDEO.md`
