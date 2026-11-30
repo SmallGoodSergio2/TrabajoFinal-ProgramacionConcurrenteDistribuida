@@ -41,8 +41,23 @@ Login → Predicción (distrito Lima) → Cluster (ver nodos; badge WS en vivo).
 
 Datos de denuncias tratados como **reservados**: autenticación JWT, roles, auditoría, cabeceras de seguridad y aviso de uso institucional. El sistema orienta recursos preventivos; no sustituye el criterio policial ni expone datos personales de víctimas.
 
+## Entregable 3 (TB2) — semana 14 (29/11/2026)
+
+| Requisito | Cumple | Evidencia |
+|-----------|--------|-----------|
+| FrontEnd Web (UX usuario final) | Sí | `frontend/` · Cap. 5 · Vercel |
+| Integración FE ↔ API + seguridad | Sí | JWT, roles, auditoría, ScreenGuard · Issues #14–#15 |
+| Evaluación experimental + impacto social | Sí | Cap. 6 · Issue #16 · predicción distrito/mes |
+| Documentación / presentación final | Sí | informe Caps. 1–10 · `docs/informe/` · Issue #17 |
+| Cambios en GitHub | Sí | rama `feature/entrega-docs-final` |
+| Kanban actualizado | Sí | Issues TB2 #14–#17 cerrados + comentarios de entrega |
+| Reporte de participación | Sí | `docs/REPORTE_PARTICIPACION.md` |
+
 ## Documentos de entrega
 
-- Informe: `docs/INFORME_FINAL.md`
+- Informe Word TB2: `docs/informe/1ACC0065_TB2_202610_Informe_TB2.docx`
+- Informe resumen MD: `docs/INFORME_FINAL.md`
 - Experimentos: `docs/EVALUACION_EXPERIMENTAL.md` + `docs/bench-run.txt`
 - Guion video/sustentación: `docs/GUION_VIDEO.md`
+- Reporte de participación: `docs/REPORTE_PARTICIPACION.md`
+- Postman: `docs/SOP-RF.postman_collection.json`

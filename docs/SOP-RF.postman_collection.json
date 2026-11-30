@@ -1,0 +1,175 @@
+{
+  "info": {
+    "_postman_id": "sop-rf-cc65-api-clean",
+    "name": "SOP-RF CC65 API",
+    "description": "Colección limpia del coordinador SOP-RF (CC65). Solo endpoints reales.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "token",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJpbnZlc3RpZ2FjaW9uIiwibmFtZSI6IkFuYWxpc3RhIGRlIGludmVzdGlnYWNpw7NuIiwicm9sZSI6ImludmVzdGlnYWNpb24iLCJ1bml0Ijoiw4FyZWEgZGUgaW52ZXN0aWdhY2nDs24iLCJleHAiOjE3OTYwMjAwOTQsImlhdCI6MTc5NTk5MTI5NH0.jnJH0L3N1E-mwOEF49JysRQCw3h2f22gatyYRInnc00"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('login 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('token', j.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"investigacion\",\n  \"password\": \"PNP-Inv-2026!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Health",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Clúster",
+      "item": [
+        {
+          "name": "Nodes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/nodes"
+          }
+        },
+        {
+          "name": "Classes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/classes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Entrenamiento",
+      "item": [
+        {
+          "name": "Train",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trees\": 30,\n  \"max_depth\": 14,\n  \"min_samples_leaf\": 20,\n  \"test_fraction\": 0.1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/train"
+          }
+        },
+        {
+          "name": "Train Runs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/train-runs?limit=2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Predicción",
+      "item": [
+        {
+          "name": "Predict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ubigeo\": 150140,\n  \"anio\": 2024,\n  \"mes\": 6\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/predict"
+          }
+        },
+        {
+          "name": "Predictions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/predictions?limit=2"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,9 +1,34 @@
 # Evaluación experimental — SOP-RF (CC65)
 
-**Herramienta:** `go run ./cmd/bench -data Dataset/DenunciasPoliciales_1000000.csv`  
-**Máquina de medición:** 8 CPU lógicas · Go 1.26 · dataset 1 000 000 filas válidas.
+La evidencia del **capítulo 6 del informe** son capturas del frontend en Vercel
+(`https://sop-rf-frontend.vercel.app/`) conectado al coordinador SOP-RF: predicción,
+entrenamiento distribuido y métricas en vivo del clúster. No se documentan rutas HTTP
+como figuras de evaluación.
 
-## Parte A — Carga concurrente
+## Evidencias de interfaz (informe)
+
+| Figura | Evidencia |
+|--------|-----------|
+| Panel con predicción | Pestaña Predicción · distrito/año/mes · top clase + probs |
+| Resultado de entrenamiento | Pestaña Entrenar · 120 árboles · 5 nodos · tiempo Fan-Out |
+| Métricas del clúster | Pestaña Cluster · nodos / salud en vivo |
+| Historial operativo | Pestaña Auditoría · bitácora de accesos y acciones |
+| Recursos en tiempo real | Monitor tipo Conky durante el entrenamiento |
+
+## Lectura operativa
+
+- Predicción en panel con latencia sub-milisegundo en demo (MIRAFLORES · dic/2026).
+- Entrenamiento distribuido visible en UI: `OK · 1.76 s · 120 árboles · 5 nodos`.
+- El monitor muestra carga por nodo durante el Fan-Out; en reposo vuelve a 0 %.
+
+## Bench local (complementario, no figura del cap. 6)
+
+Herramienta interna de laboratorio (no sustituye las capturas de frontend):
+
+```bash
+go run ./cmd/bench -reps 3 -trees 24
+# resultados: docs/bench-run.txt
+```
 
 | workers | ms (mediana) | speedup |
 |--------:|-------------:|--------:|
@@ -12,35 +37,9 @@
 | 4 | 627.7 | 1.69× |
 | 8 | 671.2 | 1.58× |
 
-**Lectura:** el paralelismo reduce el tiempo de parseo/agregación; el pico útil está cerca de 4 workers (I/O + parsing). Más allá, contención y overhead de sincronización limitan el speedup.
-
-## Parte B — Entrenamiento paralelo (bagging local)
-
-Medición con 16 árboles sobre 173 501 filas de train (prepare 90/10). `GOMAXPROCS=2` en esta corrida (por eso el techo ~1.7×).
-
 | goroutines | ms (mediana) | speedup |
 |-----------:|-------------:|--------:|
 | 1 | 4574.2 | 1.00× |
 | 2 | 2802.7 | 1.63× |
 | 4 | 2701.3 | 1.69× |
 | 8 | 2766.3 | 1.65× |
-
-**Lectura:** el bosque escala al añadir goroutines hasta saturar los procs disponibles; en clúster Compose (5 nodos) el speedup adicional viene del **bagging distribuido** (árboles por nodo vía TCP).
-
-## Parte C — API / latencia de predicción
-
-- Objetivo: predicción `< 100 ms` (Fan-Out/Fan-In + caché Redis).
-- Evidencia operativa: campo `latency_ms` / `under_100ms` en respuesta de `/api/v1/predict`.
-- WebSocket `/ws` publica estado de nodos y entrenamiento sin polling HTTP.
-
-## Impacto social (métrica cualitativa)
-
-La evaluación no mide solo speedup: el sistema responde **dónde y cuándo priorizar patrullaje** (distrito + franja) según modalidad probable, reduciendo tiempo de decisión operativa frente a hojas de cálculo o consultas SQL ad hoc.
-
-## Cómo reproducir
-
-```bash
-go run ./cmd/bench -reps 3 -trees 24
-# o evidencia guardada:
-cat docs/bench-run.txt
-```
